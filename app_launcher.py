@@ -1,3 +1,4 @@
+import ctypes
 import subprocess
 import sys
 import os
@@ -11,17 +12,43 @@ if sys.platform == "win32":
     subprocess.Popen.__init__ = _patched_init
 
 import threading
+import traceback
 import webbrowser
 import time
 import logging
+
+
+def _show_fatal_error(title, msg):
+    try:
+        log_base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        err_dir = os.path.join(log_base, "ThreatMonitor", "logs")
+        os.makedirs(err_dir, exist_ok=True)
+        with open(os.path.join(err_dir, "startup_error.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] {title}: {msg}\n")
+    except Exception:
+        pass
+
+    if sys.platform == "win32" and (getattr(sys, "frozen", False) or sys.stdin is None):
+        try:
+            ctypes.windll.user32.MessageBoxW(0, msg, title, 0x10)
+            return
+        except Exception:
+            pass
+
+    print(f"\n[!] {title}: {msg}")
+    if sys.stdin is not None and sys.stdin.isatty():
+        try:
+            input("\nPress Enter to exit...")
+        except Exception:
+            pass
+
 
 # Check administrative privileges
 def is_admin():
     if sys.platform == "win32":
         try:
-            import ctypes
             return ctypes.windll.shell32.IsUserAnAdmin() != 0
-        except:
+        except Exception:
             return False
     return os.getuid() == 0 if hasattr(os, 'getuid') else True
 
@@ -35,30 +62,44 @@ if not is_admin():
 
 # Try importing scanner dependencies first, catching errors gracefully
 try:
-    from scanner import app, scan_loop, monitor_bandwidth, get_local_ip
+    from scanner import (
+        ALLOW_LAN_BIND,
+        AUTH_TOKEN,
+        BASE_DIR,
+        app,
+        get_local_ip,
+        monitor_bandwidth,
+        scan_loop,
+    )
+    import storage
 except Exception as e:
-    print(f"\n[!] Critical Error: Failed to import scanner modules: {e}")
-    print("Please make sure all dependencies are installed (run setup.bat).")
-    input("\nPress Enter to exit...")
+    details = f"Failed to import scanner modules: {e}\n\nMake sure all dependencies are installed (run setup.bat).\n\n{traceback.format_exc()}"
+    _show_fatal_error("Threat Monitor Startup Error", details)
     sys.exit(1)
 
-SERVER_URL = "http://localhost:5000"
+SERVER_URL = f"http://127.0.0.1:5000/?token={AUTH_TOKEN}"
+
 
 def start_flask():
-    import logging
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
     import flask.cli
     flask.cli.show_server_banner = lambda *args, **kwargs: None
 
     local_ip = get_local_ip()
-    print(f"\n * Running on http://127.0.0.1:5000")
-    print(f" * Running on http://{local_ip}:5000  (share this with your phone)\n")
+    bind_host = "0.0.0.0" if ALLOW_LAN_BIND else "127.0.0.1"
+    print(f"\n * Data directory: {storage.DATA_DIR}")
+    print(f" * Dashboard URL:  {SERVER_URL}")
+    if ALLOW_LAN_BIND:
+        print(f" * LAN Access URL: http://{local_ip}:5000/?token={AUTH_TOKEN}")
+    else:
+        print(" * LAN Access disabled (pass --lan or set THREAT_MONITOR_LAN=1 to expose on LAN)")
+    print(f" * Access Token:   {AUTH_TOKEN}\n")
 
     try:
-        app.run(host="0.0.0.0", port=5000, debug=False, use_reloader=False)
+        app.run(host=bind_host, port=5000, debug=False, use_reloader=False)
     except Exception as e:
-        print(f"[!] Flask server failed to start: {e}")
+        _show_fatal_error("Threat Monitor Server Error", f"Flask server failed to start on port 5000: {e}")
         os._exit(1)
 
 def main():
@@ -79,6 +120,12 @@ def main():
         import pystray
 
         def create_icon_image():
+            ico_path = os.path.join(BASE_DIR, "icon.ico")
+            if os.path.exists(ico_path):
+                try:
+                    return Image.open(ico_path)
+                except Exception:
+                    pass
             img  = Image.new("RGB", (64, 64), color=(13, 15, 20))
             draw = ImageDraw.Draw(img)
             draw.ellipse([16, 16, 48, 48], fill=(34, 201, 122))

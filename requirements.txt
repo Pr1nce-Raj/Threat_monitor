@@ -1,0 +1,10 @@
+scapy>=2.5.0
+bleak>=0.20.0
+mac-vendor-lookup>=0.1.12
+flask>=3.0.0
+flask-cors>=4.0.0
+plyer>=2.1.0
+python-nmap>=0.7.1
+psutil>=5.9.0
+pillow>=10.0.0
+pystray>=0.19.5

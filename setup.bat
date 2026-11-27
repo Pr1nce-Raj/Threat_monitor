@@ -39,8 +39,8 @@ echo [OK] pip upgraded.
 echo.
 
 :: 3. Install Requirements
-echo [*] Installing required Python libraries...
-%PYTHON_EXE% -m pip install scapy bleak mac-vendor-lookup flask flask-cors plyer python-nmap psutil pillow pystray
+echo [*] Installing required Python libraries from requirements.txt...
+%PYTHON_EXE% -m pip install -r requirements.txt
 
 echo.
 echo ========================================================

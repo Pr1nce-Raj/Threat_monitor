@@ -15,6 +15,10 @@ scan_history.json
 activity_log.txt
 bluetooth_activity_log.txt
 bt_devices.json
+threat_monitor.db*
+config.json
+logs/
+*.log
 
 # Scratch / Temp
 scratch/

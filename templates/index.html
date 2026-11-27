@@ -27,7 +27,7 @@
     --amber-bg: rgba(246,168,50,0.10);
     --blue:     #4d9cff;
     --blue-bg:  rgba(77,156,255,0.10);
-    --font:     'JetBrains Mono', 'Courier New', monospace;
+    --font:     'JetBrains Mono', 'Cascadia Code', 'Consolas', 'Courier New', monospace;
   }
 
   :root.light-mode {
@@ -301,7 +301,7 @@
     display: flex;
     flex-direction: column;
     padding: 24px;
-    background: rgba(20, 23, 32, 0.96);
+    background: var(--surface);
     backdrop-filter: blur(16px);
   }
   .modal-scrollable-body {
@@ -310,8 +310,36 @@
     margin-top: 16px;
     border: 1px solid var(--border);
     border-radius: 6px;
-    background: rgba(13, 15, 20, 0.5);
+    background: var(--bg);
   }
+  .btn-mini {
+    font-family: var(--font); font-size: 10px; padding: 2px 7px; cursor: pointer;
+    border-radius: 3px; border: 1px solid var(--border2); background: transparent;
+    color: var(--text); transition: background 0.15s; margin-right: 4px;
+  }
+  .btn-mini:hover { background: var(--surface2); }
+  .btn-mini.trust { border-color: var(--green); color: var(--green); }
+  .btn-mini.trust:hover { background: var(--green-bg); }
+  .btn-mini.block { border-color: var(--red); color: var(--red); }
+  .btn-mini.block:hover { background: var(--red-bg); }
+  .log-sev-pill {
+    display: inline-block; font-size: 9px; font-weight: 700; padding: 1px 5px;
+    border-radius: 3px; margin-right: 6px; letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  .log-sev-pill.alert { background: var(--red-bg); color: var(--red); }
+  .log-sev-pill.warn  { background: var(--amber-bg); color: var(--amber); }
+  .log-sev-pill.ok    { background: var(--green-bg); color: var(--green); }
+  .settings-section { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .settings-section:last-of-type { border-bottom: none; margin-bottom: 4px; }
+  .settings-heading { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+  .settings-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .settings-label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .settings-input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border2); color: var(--text);
+    font-family: var(--font); font-size: 12px; padding: 6px 10px; border-radius: 4px; outline: none;
+  }
+  .settings-check-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .settings-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); cursor: pointer; }
   .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
   .modal-title { font-size: 14px; letter-spacing: 0.08em; font-weight: 600; }
   .modal-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; }
@@ -528,9 +556,11 @@
       <span class="last-scan" id="last-scan">Waiting for scan...</span>
     </div>
     <div class="controls-right">
+      <button class="btn" onclick="openSettingsModal()">🔔 Alerts &amp; Security</button>
       <button class="btn btn-amber" onclick="openLogModal(activeLogType)">📜 View Log</button>
       <button class="btn btn-blue" onclick="openDbModal()">📁 Devices DB</button>
       <button class="btn" id="refresh-btn" onclick="manualRefresh()">&#8635; Refresh</button>
+      <button class="btn btn-alert" onclick="lockDashboard()" title="Lock Dashboard Session">🔒 Lock</button>
     </div>
   </div>
 </div>
@@ -553,6 +583,10 @@
         <div class="metric-label">Open Ports</div>
         <div class="metric-val amber" id="m-ports">&ndash;</div>
       </div>
+      <div class="metric">
+        <div class="metric-label">High Risk / Blocked</div>
+        <div class="metric-val blue" id="m-risk">&ndash;</div>
+      </div>
     </div>
 
     <!-- Panels: Wi-Fi Devices & Dangerous Ports (Side by Side!) -->
@@ -571,7 +605,7 @@
         </div>
         <div class="search-wrap">
           <input type="text" class="search-input" id="wifi-search"
-                 placeholder="Search IP, hostname, vendor, MAC..."
+                 placeholder="Search IP, hostname, nickname, vendor, MAC..."
                  oninput="renderDevices()">
         </div>
         <div class="tbl-wrap">
@@ -584,10 +618,11 @@
                 <th>Status</th>
                 <th>Open Ports</th>
                 <th>Last Seen</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="device-tbody">
-              <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">Waiting for scanner...</td></tr>
+              <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">Waiting for scanner...</td></tr>
             </tbody>
           </table>
         </div>
@@ -658,7 +693,15 @@
           <span class="panel-title">Wi-Fi Activity Log</span>
           <span class="panel-count" id="wifi-log-count">0 events</span>
         </div>
-        <button class="btn btn-amber" style="padding:2px 8px;font-size:10px;" onclick="openLogModal('wifi')">🔍 Fullscreen</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="tabs" id="wifi-inline-log-tabs">
+            <button class="tab active" onclick="setInlineLogSeverity('wifi', 'all', this)">All</button>
+            <button class="tab" onclick="setInlineLogSeverity('wifi', 'alert', this)">Alerts</button>
+            <button class="tab" onclick="setInlineLogSeverity('wifi', 'warn', this)">Warn</button>
+            <button class="tab" onclick="setInlineLogSeverity('wifi', 'ok', this)">OK</button>
+          </div>
+          <button class="btn btn-amber" style="padding:2px 8px;font-size:10px;" onclick="openLogModal('wifi')">🔍 Fullscreen</button>
+        </div>
       </div>
       <div class="log-body" id="wifi-log-body">
         <div style="color:var(--muted);text-align:center;padding:20px;font-size:12px;">Waiting for logs...</div>
@@ -674,7 +717,7 @@
       <div style="padding:16px;position:relative;height:240px;" id="history-chart-wrap">
         <div class="history-empty" id="history-empty">
           No history yet &mdash; data appears after the first two scan cycles (~2 min).<br>
-          History persists across restarts in <span style="color:var(--blue);">scan_history.json</span>
+          History persists across restarts in <span style="color:var(--blue);">threat_monitor.db</span>
         </div>
         <canvas id="historyChart" style="display:none;"></canvas>
       </div>
@@ -733,6 +776,10 @@
         <div class="metric-label">Active Transmitters</div>
         <div class="metric-val green" id="m-bt-active">&ndash;</div>
       </div>
+      <div class="metric">
+        <div class="metric-label">Known BT DB</div>
+        <div class="metric-val amber" id="m-bt-known">&ndash;</div>
+      </div>
     </div>
 
     <!-- Bluetooth Nearby (Full Width Panel) -->
@@ -760,7 +807,15 @@
           <span class="panel-title">Bluetooth Activity Log</span>
           <span class="panel-count" id="bt-log-count">0 events</span>
         </div>
-        <button class="btn btn-amber" style="padding:2px 8px;font-size:10px;" onclick="openLogModal('bluetooth')">🔍 Fullscreen</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="tabs" id="bt-inline-log-tabs">
+            <button class="tab active" onclick="setInlineLogSeverity('bluetooth', 'all', this)">All</button>
+            <button class="tab" onclick="setInlineLogSeverity('bluetooth', 'alert', this)">Alerts</button>
+            <button class="tab" onclick="setInlineLogSeverity('bluetooth', 'warn', this)">Warn</button>
+            <button class="tab" onclick="setInlineLogSeverity('bluetooth', 'ok', this)">OK</button>
+          </div>
+          <button class="btn btn-amber" style="padding:2px 8px;font-size:10px;" onclick="openLogModal('bluetooth')">🔍 Fullscreen</button>
+        </div>
       </div>
       <div class="log-body" id="bt-log-body">
         <div style="color:var(--muted);text-align:center;padding:20px;font-size:12px;">Waiting for logs...</div>
@@ -871,6 +926,86 @@
   </div>
 </div>
 
+<!-- Alerts & Security Settings Modal -->
+<div class="overlay" id="settings-overlay" onclick="closeSettingsModal(event)">
+  <div class="modal" id="settings-modal" style="max-width:500px;">
+    <div class="modal-head">
+      <span class="modal-title">&#128276; Alerts &amp; Security Settings</span>
+      <button class="modal-close" onclick="document.getElementById('settings-overlay').classList.remove('open')">&#x2715;</button>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-heading">Alert Rules &amp; Channels</div>
+      <div class="settings-check-grid" style="margin-bottom:12px;">
+        <label class="settings-check"><input type="checkbox" id="cfg-desktop"> Desktop Alerts</label>
+        <label class="settings-check"><input type="checkbox" id="cfg-rule-new"> New Devices</label>
+        <label class="settings-check"><input type="checkbox" id="cfg-rule-port"> Dangerous Ports</label>
+        <label class="settings-check"><input type="checkbox" id="cfg-rule-arp"> ARP Spoofing</label>
+        <label class="settings-check"><input type="checkbox" id="cfg-rule-upload"> High Upload</label>
+      </div>
+      <div class="settings-field">
+        <div class="settings-label"><span>Discord Webhook URL</span><span id="cfg-discord-badge" style="color:var(--green);"></span></div>
+        <input type="password" id="cfg-discord" class="settings-input" placeholder="https://discord.com/api/webhooks/...">
+      </div>
+      <div class="settings-field">
+        <div class="settings-label"><span>Slack Webhook URL</span><span id="cfg-slack-badge" style="color:var(--green);"></span></div>
+        <input type="password" id="cfg-slack" class="settings-input" placeholder="https://hooks.slack.com/services/...">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="settings-field">
+          <div class="settings-label"><span>Telegram Bot Token</span><span id="cfg-tg-badge" style="color:var(--green);"></span></div>
+          <input type="password" id="cfg-tg-token" class="settings-input" placeholder="123456:ABC...">
+        </div>
+        <div class="settings-field">
+          <div class="settings-label"><span>Telegram Chat ID</span></div>
+          <input type="text" id="cfg-tg-chat" class="settings-input" placeholder="-100123456">
+        </div>
+      </div>
+      <div class="settings-field">
+        <div class="settings-label"><span>Custom JSON Webhook URL</span><span id="cfg-custom-badge" style="color:var(--green);"></span></div>
+        <input type="password" id="cfg-custom" class="settings-input" placeholder="https://your-siem.local/webhook">
+      </div>
+      <div class="modal-actions" style="margin-top:10px;">
+        <button class="btn btn-blue" onclick="saveAlertSettings()">Save Alert Config</button>
+        <button class="btn btn-amber" onclick="sendTestAlert()">Send Test Alert</button>
+      </div>
+      <div id="settings-feedback" style="font-size:11px;margin-top:8px;min-height:16px;color:var(--muted);"></div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-heading">Session &amp; Token Security</div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:10px;">
+        Rotating the access token invalidates previous browser/API tokens and updates your active session.
+      </div>
+      <div class="modal-actions" style="margin-top:8px;">
+        <button class="btn btn-amber" onclick="rotateAccessToken()">Rotate Access Token</button>
+        <button class="btn btn-alert" onclick="lockDashboard()">&#128274; Lock Session</button>
+      </div>
+      <div id="token-rotate-output" style="font-size:11px;margin-top:8px;word-break:break-all;color:var(--green);"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Auth Lock Modal -->
+<div class="overlay" id="auth-overlay">
+  <div class="modal" id="auth-modal">
+    <div class="modal-head">
+      <span class="modal-title">&#128274; Authentication Required</span>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px;">
+      Enter the <strong>Access Token</strong> printed in the Threat Monitor terminal (or saved in <code>config.json</code>) to unlock the dashboard.
+    </div>
+    <div style="display:flex;gap:8px;">
+      <input type="password" id="auth-token-input" class="search-input"
+             style="background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:8px 10px;flex:1;"
+             placeholder="Paste access token..."
+             onkeydown="if(event.key === 'Enter') submitAuthToken()">
+      <button class="btn btn-blue" onclick="submitAuthToken()">Unlock</button>
+    </div>
+    <div id="auth-error" style="color:var(--red);font-size:11px;margin-top:8px;min-height:16px;"></div>
+  </div>
+</div>
+
 <!-- Detail Modal -->
 <div class="overlay" id="overlay" onclick="closeModal(event)">
   <div class="modal" id="modal">
@@ -896,8 +1031,82 @@ let currentFilter = 'all';
 let btSortOrder   = 'bottom';
 let historyChart  = null;
 let discoveryMode = 'wifi';
+let wifiInlineSeverity = 'all';
+let btInlineSeverity = 'all';
 const DANGER_PORTS = new Set([23, 1337, 4444, 3389, 5900, 8080]);
+const DANGER_PORT_INFO = {
+  23: 'Telnet (unencrypted remote login)',
+  1337: 'Known backdoor / hacking tool port',
+  4444: 'Metasploit default reverse shell port',
+  3389: 'Microsoft RDP (high brute-force target)',
+  5900: 'VNC remote desktop',
+  8080: 'Alternate HTTP / proxy / admin portal'
+};
 const UPLOAD_WARN_KBPS = 1024;
+
+
+function escapeHtml(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/`/g, '&#96;');
+}
+
+
+function sanitizeMac(mac) {
+  return String(mac || '').replace(/[^0-9a-fA-F:-]/g, '');
+}
+
+
+function formatSignal(sig) {
+  if (sig === null || sig === undefined || sig === '' || sig === 'N/A') return 'N/A';
+  return escapeHtml(sig) + ' dBm';
+}
+
+
+function showAuthOverlay(errMsg) {
+  document.getElementById('auth-overlay').classList.add('open');
+  document.getElementById('offline-banner').classList.remove('show');
+  document.getElementById('live-dot').style.background = 'var(--amber)';
+  document.getElementById('live-label').textContent = 'LOCKED';
+  document.getElementById('live-label').style.color = 'var(--amber)';
+  const errEl = document.getElementById('auth-error');
+  if (errEl) errEl.textContent = errMsg || '';
+}
+
+
+async function submitAuthToken() {
+  const input = document.getElementById('auth-token-input');
+  const errEl = document.getElementById('auth-error');
+  const token = (input ? input.value : '').trim();
+  if (!token) {
+    if (errEl) errEl.textContent = 'Please enter an access token.';
+    return;
+  }
+  try {
+    const res = await fetch(API + '/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.ok) {
+      if (errEl) errEl.textContent = body.error || 'Invalid access token.';
+      return;
+    }
+    if (input) input.value = '';
+    if (errEl) errEl.textContent = '';
+    document.getElementById('auth-overlay').classList.remove('open');
+    await fetchAll();
+  } catch (e) {
+    if (errEl) errEl.textContent = 'Cannot reach scanner API.';
+  }
+}
 
 
 function copyLaunchCmd() {
@@ -916,9 +1125,23 @@ function copyLaunchCmd() {
 
 async function fetchHistory() {
   try {
-    const data = await fetch(API + '/history').then(r => r.json());
     const empty = document.getElementById('history-empty');
     const canvas = document.getElementById('historyChart');
+
+    if (typeof Chart === 'undefined') {
+      empty.textContent = 'History chart unavailable offline (Chart.js not loaded).';
+      empty.style.display = 'block';
+      canvas.style.display = 'none';
+      return;
+    }
+
+    const res = await fetch(API + '/history', { credentials: 'same-origin' });
+    if (res.status === 401) {
+      showAuthOverlay();
+      return;
+    }
+    if (!res.ok) throw new Error('history ' + res.status);
+    const data = await res.json();
 
     if (!data || data.length < 2) {
       empty.style.display  = 'block';
@@ -958,12 +1181,12 @@ async function fetchHistory() {
         animation: { duration: 400 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { labels: { color: '#6b7280', boxWidth: 10, font: { size: 11, family: 'JetBrains Mono, monospace' } } },
-          tooltip: { backgroundColor: '#1c2030', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, titleColor: '#e8eaf0', bodyColor: '#6b7280', titleFont: { family: 'JetBrains Mono, monospace', size: 11 }, bodyFont: { family: 'JetBrains Mono, monospace', size: 11 } }
+          legend: { labels: { color: '#6b7280', boxWidth: 10, font: { size: 11, family: 'JetBrains Mono, Consolas, monospace' } } },
+          tooltip: { backgroundColor: '#1c2030', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, titleColor: '#e8eaf0', bodyColor: '#6b7280', titleFont: { family: 'JetBrains Mono, Consolas, monospace', size: 11 }, bodyFont: { family: 'JetBrains Mono, Consolas, monospace', size: 11 } }
         },
         scales: {
-          x: { ticks: { color: '#6b7280', maxTicksLimit: 10, font: { size: 10, family: 'JetBrains Mono, monospace' } }, grid: { color: 'rgba(255,255,255,0.04)' } },
-          y: { ticks: { color: '#6b7280', font: { size: 10, family: 'JetBrains Mono, monospace' }, stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.06)' }, beginAtZero: true }
+          x: { ticks: { color: '#6b7280', maxTicksLimit: 10, font: { size: 10, family: 'JetBrains Mono, Consolas, monospace' } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+          y: { ticks: { color: '#6b7280', font: { size: 10, family: 'JetBrains Mono, Consolas, monospace' }, stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.06)' }, beginAtZero: true }
         }
       }
     });
@@ -973,24 +1196,29 @@ async function fetchHistory() {
 
 async function fetchAll() {
   try {
+    const statusRes = await fetch(API + '/status', { credentials: 'same-origin' });
+    if (statusRes.status === 401) {
+      showAuthOverlay();
+      return;
+    }
+    if (!statusRes.ok) throw new Error('status ' + statusRes.status);
+    const status = await statusRes.json();
+    document.getElementById('auth-overlay').classList.remove('open');
+
     const results = await Promise.allSettled([
-      fetch(API + '/status').then(r => { if (!r.ok) throw new Error('status ' + r.status); return r.json(); }),
-      fetch(API + '/devices').then(r => { if (!r.ok) throw new Error('devices ' + r.status); return r.json(); }),
-      fetch(API + '/bluetooth').then(r => { if (!r.ok) throw new Error('bluetooth ' + r.status); return r.json(); }),
-      fetch(API + '/logs?type=wifi').then(r => { if (!r.ok) throw new Error('wifi-logs ' + r.status); return r.json(); }),
-      fetch(API + '/logs?type=bluetooth').then(r => { if (!r.ok) throw new Error('bt-logs ' + r.status); return r.json(); }),
-      fetch(API + '/known').then(r => { if (!r.ok) throw new Error('known ' + r.status); return r.json(); }),
-      fetch(API + '/bluetooth/known').then(r => { if (!r.ok) throw new Error('bt-known ' + r.status); return r.json(); }),
+      fetch(API + '/devices', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('devices ' + r.status); return r.json(); }),
+      fetch(API + '/bluetooth', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('bluetooth ' + r.status); return r.json(); }),
+      fetch(API + '/logs?type=wifi', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('wifi-logs ' + r.status); return r.json(); }),
+      fetch(API + '/logs?type=bluetooth', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('bt-logs ' + r.status); return r.json(); }),
+      fetch(API + '/known', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('known ' + r.status); return r.json(); }),
+      fetch(API + '/bluetooth/known', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('bt-known ' + r.status); return r.json(); }),
     ]);
-    const status   = results[0].status === 'fulfilled' ? results[0].value : null;
-    const devices  = results[1].status === 'fulfilled' ? results[1].value : [];
-    const bt       = results[2].status === 'fulfilled' ? results[2].value : [];
-    const wifiLogs = results[3].status === 'fulfilled' ? results[3].value : [];
-    const btLogs   = results[4].status === 'fulfilled' ? results[4].value : [];
-    const known    = results[5].status === 'fulfilled' ? results[5].value : {};
-    const knownBT  = results[6].status === 'fulfilled' ? results[6].value : {};
-    // If the critical status endpoint failed, show offline
-    if (!status) throw new Error('Core API unreachable');
+    const devices  = results[0].status === 'fulfilled' ? results[0].value : [];
+    const bt       = results[1].status === 'fulfilled' ? results[1].value : [];
+    const wifiLogs = results[2].status === 'fulfilled' ? results[2].value : [];
+    const btLogs   = results[3].status === 'fulfilled' ? results[3].value : [];
+    const known    = results[4].status === 'fulfilled' ? results[4].value : {};
+    const knownBT  = results[5].status === 'fulfilled' ? results[5].value : {};
 
     // Handle scan status updates dynamically
     const isScanning = status.is_scanning;
@@ -1016,7 +1244,7 @@ async function fetchAll() {
       document.getElementById('network-label').textContent = 'Error';
       document.getElementById('network-label').classList.add('danger');
       offlineBanner.classList.add('show');
-      offlineMsg.innerHTML = '&#9888; ' + status.error;
+      offlineMsg.textContent = '\u26a0 ' + status.error;
     } else {
       document.getElementById('network-label').classList.remove('danger');
       // Only hide if the error is not about offline API connection
@@ -1032,6 +1260,10 @@ async function fetchAll() {
     document.getElementById('m-total').textContent       = status.total ?? '\u2013';
     document.getElementById('m-unknown').textContent     = status.unknown ?? '\u2013';
     document.getElementById('m-ports').textContent       = status.open_ports ?? '\u2013';
+    const highRiskCount = devices.filter(d =>
+      d.status === 'blocked' || (d.ports || []).some(p => DANGER_PORTS.has(p))
+    ).length;
+    document.getElementById('m-risk').textContent        = highRiskCount;
 
     // Bluetooth metrics
     const totalBT = bt.length;
@@ -1040,6 +1272,7 @@ async function fetchAll() {
     document.getElementById('m-bt-total').textContent = totalBT;
     document.getElementById('m-bt-unknown').textContent = suspiciousBT;
     document.getElementById('m-bt-active').textContent = activeBT;
+    document.getElementById('m-bt-known').textContent = Object.keys(knownBT).length;
 
     if (status.bandwidth) {
       document.getElementById('upload-speed').textContent   = status.bandwidth.upload_speed;
@@ -1056,8 +1289,8 @@ async function fetchAll() {
     allBtLogs  = btLogs;
     renderDevices();
     renderBT();
-    renderLogs(allWifiLogs, 'wifi-log-body', 'wifi-log-count');
-    renderLogs(allBtLogs, 'bt-log-body', 'bt-log-count');
+    renderLogs(allWifiLogs, 'wifi-log-body', 'wifi-log-count', wifiInlineSeverity);
+    renderLogs(allBtLogs, 'bt-log-body', 'bt-log-count', btInlineSeverity);
     renderKnownFiltered();
     renderKnownBTFiltered();
     fetchHistory();
@@ -1087,13 +1320,17 @@ async function fetchAll() {
 function badgeFor(s) {
   const map   = { trusted:'badge-trusted', unknown:'badge-unknown', suspicious:'badge-suspicious', blocked:'badge-blocked', self:'badge-self' };
   const label = { trusted:'Trusted', unknown:'Unknown', suspicious:'Suspicious', blocked:'Blocked', self:'My Device \u2713' };
-  return '<span class="badge ' + (map[s] || 'badge-unknown') + '">' + (label[s] || s) + '</span>';
+  return '<span class="badge ' + (map[s] || 'badge-unknown') + '">' + escapeHtml(label[s] || s) + '</span>';
 }
 
 
 function portsHtml(ports) {
   if (!ports || !ports.length) return '<span style="color:var(--muted);font-size:11px;">none</span>';
-  return ports.map(p => '<span class="port-tag' + (DANGER_PORTS.has(p) ? '' : ' safe') + '">' + p + '</span>').join('');
+  return ports.map(p => {
+    const isDanger = DANGER_PORTS.has(p);
+    const tip = isDanger ? ' title="' + escapeHtml(DANGER_PORT_INFO[p] || 'Dangerous port') + '"' : '';
+    return '<span class="port-tag' + (isDanger ? '' : ' safe') + '"' + tip + '>' + escapeHtml(p) + '</span>';
+  }).join('');
 }
 
 
@@ -1110,33 +1347,45 @@ function renderDevices() {
     data = data.filter(d =>
       (d.ip       || '').toLowerCase().includes(query) ||
       (d.hostname || '').toLowerCase().includes(query) ||
+      (d.nickname || '').toLowerCase().includes(query) ||
+      (d.friendly_name || '').toLowerCase().includes(query) ||
       (d.vendor   || '').toLowerCase().includes(query) ||
       (d.mac      || '').toLowerCase().includes(query)
     );
   }
 
   if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:20px;">' +
-      (query ? 'No devices match "' + query + '".' : 'No devices match this filter.') + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:20px;">' +
+      (query ? 'No devices match "' + escapeHtml(query) + '".' : 'No devices match this filter.') + '</td></tr>';
     return;
   }
 
   tbody.innerHTML = data.map(d => {
-    const macDash  = d.mac.replace(/:/g, '-');
+    const cleanMac = sanitizeMac(d.mac);
+    const macDash  = cleanMac.replace(/:/g, '-');
     const newBadge = d.is_new ? '<span class="badge-new">NEW</span>' : '';
-    // Display nickname, friendly name, or hostname, with device type tag if resolved
-    const displayName = d.nickname || d.friendly_name || d.hostname;
+    const displayName = escapeHtml(d.nickname || d.friendly_name || d.hostname || 'Unnamed Device');
     const typeTag = d.device_type && d.device_type !== 'Generic Device'
-      ? ' <span style="color:var(--amber);font-size:11px;">[' + d.device_type + ']</span>'
+      ? ' <span style="color:var(--amber);font-size:11px;">[' + escapeHtml(d.device_type) + ']</span>'
       : '';
     const nameDisplay = displayName + typeTag;
+    let actions = '';
+    if (d.status !== 'self') {
+      if (d.status !== 'trusted') {
+        actions += '<button class="btn-mini trust" onclick="event.stopPropagation();trustDevice(\'' + cleanMac + '\')" title="Mark Trusted">&#10003;</button>';
+      }
+      if (d.status !== 'blocked') {
+        actions += '<button class="btn-mini block" onclick="event.stopPropagation();blockDevice(\'' + cleanMac + '\')" title="Block Host">&#10005;</button>';
+      }
+    }
     return '<tr class="clickable" onclick="showDetail(\'' + macDash + '\')">' +
-      '<td style="font-size:12px;">' + d.ip + '</td>' +
+      '<td style="font-size:12px;">' + escapeHtml(d.ip) + '</td>' +
       '<td>' + nameDisplay + '</td>' +
-      '<td style="color:var(--muted);font-size:12px;">' + (d.vendor || 'unknown').slice(0, 22) + '</td>' +
+      '<td style="color:var(--muted);font-size:12px;">' + escapeHtml((d.vendor || 'unknown').slice(0, 22)) + '</td>' +
       '<td>' + badgeFor(d.status) + newBadge + '</td>' +
       '<td>' + portsHtml(d.ports) + '</td>' +
-      '<td style="color:var(--muted);font-size:12px;">' + (d.last_seen || '') + '</td>' +
+      '<td style="color:var(--muted);font-size:12px;">' + escapeHtml(d.last_seen || '') + '</td>' +
+      '<td>' + (actions || '<span style="color:var(--muted);font-size:11px;">&ndash;</span>') + '</td>' +
       '</tr>';
   }).join('');
 }
@@ -1167,8 +1416,8 @@ function sortedBT(devices) {
 
 
 function sigBars(rssi) {
-  if (rssi === 'N/A' || !rssi) rssi = 999;
-  const abs  = Math.abs(rssi);
+  if (rssi === 'N/A' || rssi === null || rssi === undefined || isNaN(Number(rssi))) rssi = 999;
+  const abs  = Math.abs(Number(rssi));
   const bars = [90, 78, 65, 52].map((thresh, i) => {
     const isLit = abs < thresh;
     const h     = [6, 10, 14, 18][i];
@@ -1176,6 +1425,33 @@ function sigBars(rssi) {
     return '<span class="sig-bar' + cls + '" style="height:' + h + 'px;"></span>';
   });
   return '<div class="sig-wrap">' + bars.join('') + '</div>';
+}
+
+
+async function apiPostJson(url, payload) {
+  const opts = {
+    method: 'POST',
+    credentials: 'same-origin'
+  };
+  if (payload !== undefined) {
+    opts.headers = { 'Content-Type': 'application/json' };
+    opts.body = JSON.stringify(payload);
+  }
+  const r = await fetch(url, opts);
+  if (r.status === 401) {
+    showAuthOverlay('Session expired — enter access token.');
+    return { ok: false, auth_required: true };
+  }
+  return await r.json().catch(() => ({ ok: r.ok }));
+}
+
+
+function btBadgeHtml(status, fallback) {
+  const statusMap = { trusted: 'badge-trusted', suspicious: 'badge-suspicious', blocked: 'badge-blocked' };
+  const statusLabel = { trusted: 'Trusted', suspicious: 'Suspicious', blocked: 'Blocked' };
+  const cls = statusMap[status] || 'badge-unknown';
+  const lbl = escapeHtml(statusLabel[status] || fallback || 'Suspicious');
+  return '<span class="badge ' + cls + '">' + lbl + '</span>';
 }
 
 
@@ -1204,22 +1480,21 @@ function renderBT(devices) {
       prefix = '\u2713 ';
     }
 
-    const addrDash = d.address.replace(/:/g, '-');
-    const displayName = d.nickname || d.name;
+    const cleanAddr = sanitizeMac(d.address);
+    const addrDash = cleanAddr.replace(/:/g, '-');
+    const displayName = escapeHtml(d.nickname || d.name || 'Unknown/Hidden');
     const nicknameTag = d.nickname ? ' <span style="color:var(--blue);font-size:11px;">(Nicknamed)</span>' : '';
-    
-    // Status Badge inside item
     const statusMap = { trusted: 'badge-trusted', suspicious: 'badge-suspicious', blocked: 'badge-blocked' };
     const statusLabel = { trusted: 'Trusted', suspicious: 'Suspicious', blocked: 'Blocked' };
-    const badgeHtml = '<span class="badge ' + (statusMap[d.status] || 'badge-unknown') + '" style="margin-left:8px;font-size:9px;padding:1px 4px;">' + (statusLabel[d.status] || 'Suspicious') + '</span>';
+    const badgeHtml = '<span class="badge ' + (statusMap[d.status] || 'badge-unknown') + '" style="margin-left:8px;font-size:9px;padding:1px 4px;">' + escapeHtml(statusLabel[d.status] || 'Suspicious') + '</span>';
 
     return '<div class="bt-item clickable" onclick="showBTDetail(\'' + addrDash + '\')">' +
       '<div>' +
         '<div class="bt-name" style="color:' + nameColor + ';">' + prefix + displayName + nicknameTag + badgeHtml + '</div>' +
-        '<div class="bt-addr">' + d.address + '</div>' +
+        '<div class="bt-addr">' + escapeHtml(cleanAddr) + '</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px;">' +
-        '<span style="font-size:11px;color:var(--muted);">' + d.signal + 'dBm</span>' +
+        '<span style="font-size:11px;color:var(--muted);">' + formatSignal(d.signal) + '</span>' +
         sigBars(d.signal) +
       '</div>' +
     '</div>';
@@ -1230,24 +1505,73 @@ function renderBT(devices) {
 function filterBT() {
   const query    = document.getElementById('bt-search').value.toLowerCase();
   const filtered = allBT.filter(d =>
-    d.name.toLowerCase().includes(query) ||
-    d.address.toLowerCase().includes(query)
+    (d.name || '').toLowerCase().includes(query) ||
+    (d.nickname || '').toLowerCase().includes(query) ||
+    (d.address || '').toLowerCase().includes(query)
   );
   renderBT(filtered);
 }
 
 
-function renderLogs(logs, bodyId, countId) {
+function setInlineLogSeverity(logType, sev, btnEl) {
+  if (logType === 'bluetooth') {
+    btInlineSeverity = sev;
+    const container = document.getElementById('bt-inline-log-tabs');
+    if (container) container.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderLogs(allBtLogs, 'bt-log-body', 'bt-log-count', btInlineSeverity);
+  } else {
+    wifiInlineSeverity = sev;
+    const container = document.getElementById('wifi-inline-log-tabs');
+    if (container) container.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderLogs(allWifiLogs, 'wifi-log-body', 'wifi-log-count', wifiInlineSeverity);
+  }
+}
+
+
+function renderLogs(logs, bodyId, countId, severityFilter) {
   const el = document.getElementById(bodyId);
   if (!el) return;
+  const filterVal = severityFilter || 'all';
+  const filtered = filterVal === 'all' ? logs : logs.filter(l => l.type === filterVal);
   const countEl = document.getElementById(countId);
-  if (countEl) countEl.textContent = logs.length + ' events';
-  el.innerHTML = logs.map(l =>
-    '<div class="log-row">' +
-      '<span class="log-time">' + l.time + '</span>' +
-      '<span class="log-msg ' + l.type + '">' + l.msg + '</span>' +
-    '</div>'
-  ).join('');
+  if (countEl) {
+    countEl.textContent = filterVal === 'all'
+      ? logs.length + ' events'
+      : filtered.length + ' / ' + logs.length + ' events';
+  }
+  if (!filtered.length) {
+    el.innerHTML = '<div style="color:var(--muted);text-align:center;padding:20px;font-size:12px;">No matching events</div>';
+    return;
+  }
+  const safeTypes = new Set(['alert', 'warn', 'ok']);
+  const pillText = { alert: 'ALERT', warn: 'WARN', ok: 'INFO' };
+  el.innerHTML = filtered.map(l => {
+    const cls = safeTypes.has(l.type) ? l.type : 'ok';
+    return '<div class="log-row">' +
+      '<span class="log-time">' + escapeHtml(l.time) + '</span>' +
+      '<span class="log-msg ' + cls + '"><span class="log-sev-pill ' + cls + '">' + pillText[cls] + '</span>' + escapeHtml(l.msg) + '</span>' +
+    '</div>';
+  }).join('');
+}
+
+
+function buildKnownWifiRows(entries, vendorSlice, osSlice) {
+  return entries.map(([mac, d]) => {
+    const history = escapeHtml((d.history || [d.ip]).join(' \u2192 '));
+    const nickname = escapeHtml(d.nickname || '\u2013');
+    return '<tr>' +
+      '<td style="font-size:12px;color:var(--blue);">' + nickname + '</td>' +
+      '<td style="font-size:12px;color:var(--muted);">' + escapeHtml(mac) + '</td>' +
+      '<td style="font-size:12px;color:var(--muted);">' + escapeHtml((d.vendor || 'Unknown').slice(0, vendorSlice)) + '</td>' +
+      '<td>' + badgeFor(d.status || 'unknown') + '</td>' +
+      '<td style="font-size:12px;color:var(--muted);">' + escapeHtml((d.os || 'Unknown').slice(0, osSlice)) + '</td>' +
+      '<td style="font-size:11px;color:var(--muted);">' + escapeHtml(d.first_seen || '\u2013') + '</td>' +
+      '<td style="font-size:11px;color:var(--muted);">' + escapeHtml(d.last_seen  || '\u2013') + '</td>' +
+      '<td class="history-chain">' + history + '</td>' +
+    '</tr>';
+  }).join('');
 }
 
 
@@ -1272,25 +1596,38 @@ function renderKnownFiltered() {
 
   if (!entries.length) {
     tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:20px;">' +
-      (query ? 'No records match "' + query + '".' : 'No records yet') + '</td></tr>';
+      (query ? 'No records match "' + escapeHtml(query) + '".' : 'No records yet') + '</td></tr>';
     return;
   }
 
-  tbody.innerHTML = entries.map(([mac, d]) => {
-    const history = (d.history || [d.ip]).join(' \u2192 ');
-    const nickname = d.nickname || '\u2013';
-    return '<tr>' +
+  tbody.innerHTML = buildKnownWifiRows(entries, 20, 18);
+}
+
+
+function buildKnownBtRows(entries, includeBars) {
+  return entries.map(([mac, d]) => {
+    const histList = (d.history && d.history.length) ? d.history : [d.signal || 'N/A'];
+    const history = escapeHtml(histList.join(' \u2192 '));
+    const nickname = escapeHtml(d.nickname || '\u2013');
+    const cleanMac = sanitizeMac(mac);
+    const macDash = cleanMac.replace(/:/g, '-');
+    const sigCell = includeBars
+      ? '<div style="display:flex;align-items:center;gap:6px;"><span>' + formatSignal(d.signal) + '</span>' + sigBars(d.signal) + '</div>'
+      : formatSignal(d.signal);
+
+    return '<tr class="clickable" onclick="showBTDetail(\'' + macDash + '\')">' +
       '<td style="font-size:12px;color:var(--blue);">' + nickname + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + mac + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.vendor || 'Unknown').slice(0, 20) + '</td>' +
-      '<td>' + badgeFor(d.status || 'unknown') + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.os || 'Unknown').slice(0, 18) + '</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.first_seen || '\u2013') + '</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.last_seen  || '\u2013') + '</td>' +
-      '<td class="history-chain">' + history + '</td>' +
+      '<td style="font-size:12px;color:var(--muted);">' + escapeHtml(cleanMac) + '</td>' +
+      '<td style="font-size:12px;color:var(--muted);">' + escapeHtml((d.name || 'Unknown/Hidden').slice(0, 25)) + '</td>' +
+      '<td>' + btBadgeHtml(d.status, d.status) + '</td>' +
+      '<td style="font-size:12px;color:var(--muted);">' + sigCell + '</td>' +
+      '<td style="font-size:11px;color:var(--muted);">' + escapeHtml(d.first_seen || '\u2013') + '</td>' +
+      '<td style="font-size:11px;color:var(--muted);">' + escapeHtml(d.last_seen  || '\u2013') + '</td>' +
+      '<td class="history-chain" style="font-size:10px;">' + history + '</td>' +
     '</tr>';
   }).join('');
 }
+
 
 function renderKnownBTFiltered() {
   const tbody = document.getElementById('bt-known-tbody');
@@ -1311,52 +1648,35 @@ function renderKnownBTFiltered() {
 
   if (!entries.length) {
     tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:20px;">' +
-      (query ? 'No records match "' + query + '".' : 'No records yet') + '</td></tr>';
+      (query ? 'No records match "' + escapeHtml(query) + '".' : 'No records yet') + '</td></tr>';
     return;
   }
 
-  tbody.innerHTML = entries.map(([mac, d]) => {
-    const history = (d.history || [d.signal]).join(' \u2192 ');
-    const nickname = d.nickname || '\u2013';
-    const macDash = mac.replace(/:/g, '-');
-    
-    const statusMap = { trusted: 'badge-trusted', suspicious: 'badge-suspicious', blocked: 'badge-blocked' };
-    const statusLabel = { trusted: 'Trusted', suspicious: 'Suspicious', blocked: 'Blocked' };
-    const badgeHtml = '<span class="badge ' + (statusMap[d.status] || 'badge-unknown') + '">' + (statusLabel[d.status] || d.status || 'Suspicious') + '</span>';
-
-    return '<tr class="clickable" onclick="showBTDetail(\'' + macDash + '\')">' +
-      '<td style="font-size:12px;color:var(--blue);">' + nickname + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + mac + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.name || 'Unknown/Hidden').slice(0, 25) + '</td>' +
-      '<td>' + badgeHtml + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);"><div style="display:flex;align-items:center;gap:6px;"><span>' + (d.signal || 'N/A') + ' dBm</span>' + sigBars(d.signal) + '</div></td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.first_seen || '\u2013') + '</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.last_seen  || '\u2013') + '</td>' +
-      '<td class="history-chain" style="font-size:10px;">' + history + '</td>' +
-    '</tr>';
-  }).join('');
+  tbody.innerHTML = buildKnownBtRows(entries, true);
 }
 
 
 async function showDetail(macDashed) {
-  const mac = macDashed.replace(/-/g, ':');
-  const d   = allDevices.find(x => x.mac === mac);
+  const mac = sanitizeMac(macDashed).replace(/-/g, ':');
+  const d   = allDevices.find(x => (x.mac || '').toLowerCase() === mac.toLowerCase());
   if (!d) return;
 
+  const cleanMac = sanitizeMac(d.mac);
+  const cleanDash = cleanMac.replace(/:/g, '-');
   const titleName = d.nickname || d.friendly_name || d.hostname || d.ip;
   document.getElementById('modal-title').textContent = titleName;
   const rows = [
-    ['IP Address',  d.ip],
-    ['MAC Address', d.mac],
-    ['Vendor',      d.vendor || '\u2013'],
-    ['Friendly Name', d.friendly_name || '\u2013'],
-    ['Device Type',  d.device_type || 'Generic Device'],
-    ['OS (nmap)',   d.os || 'Unknown'],
-    ['Status',      badgeFor(d.status)],
-    ['Open Ports',  d.ports && d.ports.length ? d.ports.join(', ') : 'None'],
-    ['First Seen',  d.first_seen || '\u2013'],
-    ['Last Seen',   d.last_seen || '\u2013'],
-    ['IP History',  (d.history || [d.ip]).join(' \u2192 ')],
+    ['IP Address',    escapeHtml(d.ip)],
+    ['MAC Address',   escapeHtml(cleanMac)],
+    ['Vendor',        escapeHtml(d.vendor || '\u2013')],
+    ['Friendly Name', escapeHtml(d.friendly_name || '\u2013')],
+    ['Device Type',   escapeHtml(d.device_type || 'Generic Device')],
+    ['OS (nmap)',     escapeHtml(d.os || 'Unknown')],
+    ['Status',        badgeFor(d.status)],
+    ['Open Ports',    d.ports && d.ports.length ? escapeHtml(d.ports.join(', ')) : 'None'],
+    ['First Seen',    escapeHtml(d.first_seen || '\u2013')],
+    ['Last Seen',     escapeHtml(d.last_seen || '\u2013')],
+    ['IP History',    escapeHtml((d.history || [d.ip]).join(' \u2192 '))],
   ];
 
   const canTrust = d.status !== 'trusted';
@@ -1369,21 +1689,21 @@ async function showDetail(macDashed) {
     '</div>'
   ).join('');
 
-  const nickname = d.nickname || '';
+  const nickname = escapeHtml(d.nickname || '');
   const nicknameHtml = 
     '<div class="detail-row" style="flex-direction:column;align-items:stretch;margin-top:12px;border-bottom:none;">' +
       '<span class="detail-key" style="margin-bottom:6px;">Custom Nickname</span>' +
       '<div style="display:flex;gap:8px;">' +
-        '<input type="text" id="nickname-input" class="search-input" style="background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:6px 10px;flex:1;" placeholder="Assign nickname..." value="' + nickname.replace(/"/g, '&quot;') + '" onkeydown="if(event.key === \'Enter\') saveNickname(\'' + macDashed + '\')">' +
-        '<button class="btn btn-amber" onclick="saveNickname(\'' + macDashed + '\')">Save</button>' +
+        '<input type="text" id="nickname-input" class="search-input" style="background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:6px 10px;flex:1;" placeholder="Assign nickname..." value="' + nickname + '" onkeydown="if(event.key === \'Enter\') saveNickname(\'' + cleanDash + '\')">' +
+        '<button class="btn btn-amber" onclick="saveNickname(\'' + cleanDash + '\')">Save</button>' +
       '</div>' +
     '</div>';
 
   const trustBtn = canTrust
-    ? '<button class="btn" onclick="trustDevice(\'' + mac + '\')">\u2713 Mark Trusted</button>'
+    ? '<button class="btn" onclick="trustDevice(\'' + cleanMac + '\')">\u2713 Mark Trusted</button>'
     : '<button class="btn" disabled style="opacity:0.4;cursor:default;">\u2713 Already Trusted</button>';
   const blockBtn = canBlock
-    ? '<button class="btn btn-alert" onclick="blockDevice(\'' + mac + '\')">\u2715 Block</button>'
+    ? '<button class="btn btn-alert" onclick="blockDevice(\'' + cleanMac + '\')">\u2715 Block</button>'
     : '';
 
   document.getElementById('modal-body').innerHTML =
@@ -1399,8 +1719,10 @@ function closeModal(e) {
 
 
 async function trustDevice(mac) {
-  await fetch(API + '/trust/' + mac.replace(/:/g, '-'), { method: 'POST' });
-  const dev = allDevices.find(x => x.mac === mac);
+  const clean = sanitizeMac(mac);
+  const res = await apiPostJson(API + '/trust/' + clean.replace(/:/g, '-'));
+  if (res.auth_required) return;
+  const dev = allDevices.find(x => (x.mac || '').toLowerCase() === clean.toLowerCase());
   if (dev) { dev.status = 'trusted'; dev.is_new = false; }
   renderDevices();
   document.getElementById('overlay').classList.remove('open');
@@ -1409,7 +1731,9 @@ async function trustDevice(mac) {
 
 
 async function blockDevice(mac) {
-  const res = await fetch(API + '/block/' + mac.replace(/:/g, '-'), { method: 'POST' }).then(r => r.json());
+  const clean = sanitizeMac(mac);
+  const res = await apiPostJson(API + '/block/' + clean.replace(/:/g, '-'));
+  if (res.auth_required) return;
   if (!res.ok) {
     alert('Error blocking device: ' + (res.error || 'Command failed'));
   }
@@ -1419,24 +1743,22 @@ async function blockDevice(mac) {
 
 
 async function saveNickname(macDashed) {
-  const mac = macDashed.replace(/-/g, ':');
+  const cleanDash = sanitizeMac(macDashed);
+  const mac = cleanDash.replace(/-/g, ':');
   const input = document.getElementById('nickname-input');
   if (!input) return;
   const nickname = input.value.trim();
   
-  const res = await fetch(API + '/nickname/' + macDashed, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nickname })
-  }).then(r => r.json());
+  const res = await apiPostJson(API + '/nickname/' + cleanDash, { nickname });
+  if (res.auth_required) return;
   
   if (res.ok) {
-    const dev = allDevices.find(x => x.mac === mac);
+    const dev = allDevices.find(x => (x.mac || '').toLowerCase() === mac.toLowerCase());
     if (dev) dev.nickname = nickname;
     if (allKnown[mac]) allKnown[mac].nickname = nickname;
     renderDevices();
     renderKnownFiltered();
-    showDetail(macDashed);
+    showDetail(cleanDash);
   } else {
     alert('Failed to save nickname: ' + (res.error || 'unknown error'));
   }
@@ -1448,7 +1770,8 @@ async function manualRefresh() {
   btn.textContent = '\u2699 Scanning...';
   btn.disabled    = true;
   try {
-    const res = await fetch(API + '/scan/now', { method: 'POST' }).then(r => r.json());
+    const res = await apiPostJson(API + '/scan/now');
+    if (res.auth_required) return;
     if (res.error) {
       alert(res.error);
     }
@@ -1526,7 +1849,7 @@ function renderFullscreenLogs() {
   }
   
   if (query) {
-    data = data.filter(l => l.msg.toLowerCase().includes(query) || l.time.toLowerCase().includes(query));
+    data = data.filter(l => (l.msg || '').toLowerCase().includes(query) || (l.time || '').toLowerCase().includes(query));
   }
   
   document.getElementById('fullscreen-log-count').textContent = data.length + ' events' + (query || logSeverityFilter !== 'all' ? ' (filtered)' : '');
@@ -1536,12 +1859,14 @@ function renderFullscreenLogs() {
     return;
   }
   
-  el.innerHTML = data.map(l =>
-    '<div class="log-row">' +
-      '<span class="log-time">' + l.time + '</span>' +
-      '<span class="log-msg ' + l.type + '">' + l.msg + '</span>' +
-    '</div>'
-  ).join('');
+  const safeTypes = new Set(['alert', 'warn', 'ok']);
+  el.innerHTML = data.map(l => {
+    const cls = safeTypes.has(l.type) ? l.type : 'ok';
+    return '<div class="log-row">' +
+      '<span class="log-time">' + escapeHtml(l.time) + '</span>' +
+      '<span class="log-msg ' + cls + '">' + escapeHtml(l.msg) + '</span>' +
+    '</div>';
+  }).join('');
 }
 
 // ── DISCOVERY & THEME MANAGEMENT ──
@@ -1606,47 +1931,32 @@ function renderFullscreenKnown() {
 
   if (!entries.length) {
     tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:40px;">' +
-      (query ? 'No records match "' + query + '".' : 'No records yet') + '</td></tr>';
+      (query ? 'No records match "' + escapeHtml(query) + '".' : 'No records yet') + '</td></tr>';
     return;
   }
 
-  tbody.innerHTML = entries.map(([mac, d]) => {
-    const history = (d.history || [d.ip]).join(' \u2192 ');
-    const nickname = d.nickname || '\u2013';
-    return '<tr>' +
-      '<td style="font-size:12px;color:var(--blue);">' + nickname + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + mac + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.vendor || 'Unknown').slice(0, 25) + '</td>' +
-      '<td>' + badgeFor(d.status || 'unknown') + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.os || 'Unknown').slice(0, 20) + '</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.first_seen || '\u2013') + '</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.last_seen  || '\u2013') + '</td>' +
-      '<td class="history-chain">' + history + '</td>' +
-    '</tr>';
-  }).join('');
+  tbody.innerHTML = buildKnownWifiRows(entries, 25, 20);
 }
 
 async function showBTDetail(addrDashed) {
-  const addr = addrDashed.replace(/-/g, ':');
-  const d   = allBT.find(x => x.address === addr) || allKnownBT[addr];
+  const cleanDash = sanitizeMac(addrDashed);
+  const addr = cleanDash.replace(/-/g, ':');
+  const d   = allBT.find(x => (x.address || '').toUpperCase() === addr.toUpperCase()) || allKnownBT[addr] || allKnownBT[addr.toUpperCase()];
   if (!d) return;
-  // Ensure address is available (allKnownBT entries may not have it as a field)
   if (!d.address) d.address = addr;
 
-  const titleName = d.nickname || d.name || d.address;
+  const cleanAddr = sanitizeMac(d.address);
+  const safeDash = cleanAddr.replace(/:/g, '-');
+  const titleName = d.nickname || d.name || cleanAddr;
   document.getElementById('modal-title').textContent = '⚡ Bluetooth: ' + titleName;
   
-  const badgeMap = { trusted: 'badge-trusted', suspicious: 'badge-suspicious', blocked: 'badge-blocked' };
-  const badgeLabel = { trusted: 'Trusted', suspicious: 'Suspicious', blocked: 'Blocked' };
-  const statusBadge = '<span class="badge ' + (badgeMap[d.status] || 'badge-unknown') + '">' + (badgeLabel[d.status] || d.status || 'Suspicious') + '</span>';
-
   const rows = [
-    ['Device Name', d.name || '\u2013'],
-    ['MAC Address', d.address],
-    ['Signal RSSI', '<div style="display:flex;align-items:center;gap:6px;"><span>' + (d.signal || 'N/A') + ' dBm</span>' + sigBars(d.signal) + '</div>'],
-    ['Status',      statusBadge],
-    ['First Seen',  d.first_seen || '\u2013'],
-    ['Last Seen',   d.last_seen || '\u2013'],
+    ['Device Name', escapeHtml(d.name || '\u2013')],
+    ['MAC Address', escapeHtml(cleanAddr)],
+    ['Signal RSSI', '<div style="display:flex;align-items:center;gap:6px;"><span>' + formatSignal(d.signal) + '</span>' + sigBars(d.signal) + '</div>'],
+    ['Status',      btBadgeHtml(d.status, d.status)],
+    ['First Seen',  escapeHtml(d.first_seen || '\u2013')],
+    ['Last Seen',   escapeHtml(d.last_seen || '\u2013')],
   ];
 
   const canTrust = d.status !== 'trusted';
@@ -1659,21 +1969,21 @@ async function showBTDetail(addrDashed) {
     '</div>'
   ).join('');
 
-  const nickname = d.nickname || '';
+  const nickname = escapeHtml(d.nickname || '');
   const nicknameHtml = 
     '<div class="detail-row" style="flex-direction:column;align-items:stretch;margin-top:12px;border-bottom:none;">' +
       '<span class="detail-key" style="margin-bottom:6px;">Custom Nickname</span>' +
       '<div style="display:flex;gap:8px;">' +
-        '<input type="text" id="bt-nickname-input" class="search-input" style="background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:6px 10px;flex:1;" placeholder="Assign nickname..." value="' + nickname.replace(/"/g, '&quot;') + '" onkeydown="if(event.key === \'Enter\') saveBTNickname(\'' + addrDashed + '\')">' +
-        '<button class="btn btn-amber" onclick="saveBTNickname(\'' + addrDashed + '\')">Save</button>' +
+        '<input type="text" id="bt-nickname-input" class="search-input" style="background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:6px 10px;flex:1;" placeholder="Assign nickname..." value="' + nickname + '" onkeydown="if(event.key === \'Enter\') saveBTNickname(\'' + safeDash + '\')">' +
+        '<button class="btn btn-amber" onclick="saveBTNickname(\'' + safeDash + '\')">Save</button>' +
       '</div>' +
     '</div>';
 
   const trustBtn = canTrust
-    ? '<button class="btn" onclick="trustBTDevice(\'' + addr + '\')">\u2713 Mark Trusted</button>'
+    ? '<button class="btn" onclick="trustBTDevice(\'' + cleanAddr + '\')">\u2713 Mark Trusted</button>'
     : '<button class="btn" disabled style="opacity:0.4;cursor:default;">\u2713 Already Trusted</button>';
   const blockBtn = canBlock
-    ? '<button class="btn btn-alert" onclick="blockBTDevice(\'' + addr + '\')">\u2715 Block</button>'
+    ? '<button class="btn btn-alert" onclick="blockBTDevice(\'' + cleanAddr + '\')">\u2715 Block</button>'
     : '';
 
   document.getElementById('modal-body').innerHTML =
@@ -1683,8 +1993,10 @@ async function showBTDetail(addrDashed) {
 }
 
 async function trustBTDevice(addr) {
-  await fetch(API + '/bluetooth/trust/' + addr.replace(/:/g, '-'), { method: 'POST' });
-  const dev = allBT.find(x => x.address === addr);
+  const clean = sanitizeMac(addr);
+  const res = await apiPostJson(API + '/bluetooth/trust/' + clean.replace(/:/g, '-'));
+  if (res.auth_required) return;
+  const dev = allBT.find(x => (x.address || '').toUpperCase() === clean.toUpperCase());
   if (dev) { dev.status = 'trusted'; }
   renderBT();
   document.getElementById('overlay').classList.remove('open');
@@ -1692,8 +2004,10 @@ async function trustBTDevice(addr) {
 }
 
 async function blockBTDevice(addr) {
-  await fetch(API + '/bluetooth/block/' + addr.replace(/:/g, '-'), { method: 'POST' });
-  const dev = allBT.find(x => x.address === addr);
+  const clean = sanitizeMac(addr);
+  const res = await apiPostJson(API + '/bluetooth/block/' + clean.replace(/:/g, '-'));
+  if (res.auth_required) return;
+  const dev = allBT.find(x => (x.address || '').toUpperCase() === clean.toUpperCase());
   if (dev) { dev.status = 'blocked'; }
   renderBT();
   document.getElementById('overlay').classList.remove('open');
@@ -1701,24 +2015,22 @@ async function blockBTDevice(addr) {
 }
 
 async function saveBTNickname(addrDashed) {
-  const addr = addrDashed.replace(/-/g, ':');
+  const cleanDash = sanitizeMac(addrDashed);
+  const addr = cleanDash.replace(/-/g, ':').toUpperCase();
   const input = document.getElementById('bt-nickname-input');
   if (!input) return;
   const nickname = input.value.trim();
   
-  const res = await fetch(API + '/bluetooth/nickname/' + addrDashed, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nickname })
-  }).then(r => r.json());
+  const res = await apiPostJson(API + '/bluetooth/nickname/' + cleanDash, { nickname });
+  if (res.auth_required) return;
   
   if (res.ok) {
-    const dev = allBT.find(x => x.address === addr);
+    const dev = allBT.find(x => (x.address || '').toUpperCase() === addr);
     if (dev) dev.nickname = nickname;
     if (allKnownBT[addr]) allKnownBT[addr].nickname = nickname;
     renderBT();
     renderFullscreenKnownBT();
-    showBTDetail(addrDashed);
+    showBTDetail(cleanDash);
   } else {
     alert('Failed to save nickname: ' + (res.error || 'unknown error'));
   }
@@ -1743,30 +2055,126 @@ function renderFullscreenKnownBT() {
 
   if (!entries.length) {
     tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:40px;">' +
-      (query ? 'No records match "' + query + '".' : 'No records yet') + '</td></tr>';
+      (query ? 'No records match "' + escapeHtml(query) + '".' : 'No records yet') + '</td></tr>';
     return;
   }
 
-  tbody.innerHTML = entries.map(([mac, d]) => {
-    const history = (d.history || [d.signal]).join(' \u2192 ');
-    const nickname = d.nickname || '\u2013';
-    const macDash = mac.replace(/:/g, '-');
-    
-    const statusMap = { trusted: 'badge-trusted', suspicious: 'badge-suspicious', blocked: 'badge-blocked' };
-    const statusLabel = { trusted: 'Trusted', suspicious: 'Suspicious', blocked: 'Blocked' };
-    const badgeHtml = '<span class="badge ' + (statusMap[d.status] || 'badge-unknown') + '">' + (statusLabel[d.status] || d.status || 'Suspicious') + '</span>';
+  tbody.innerHTML = buildKnownBtRows(entries, false);
+}
 
-    return '<tr class="clickable" onclick="showBTDetail(\'' + macDash + '\')">' +
-      '<td style="font-size:12px;color:var(--blue);">' + nickname + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + mac + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.name || 'Unknown/Hidden').slice(0, 25) + '</td>' +
-      '<td>' + badgeHtml + '</td>' +
-      '<td style="font-size:12px;color:var(--muted);">' + (d.signal || 'N/A') + ' dBm</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.first_seen || '\u2013') + '</td>' +
-      '<td style="font-size:11px;color:var(--muted);">' + (d.last_seen  || '\u2013') + '</td>' +
-      '<td class="history-chain" style="font-size:10px;">' + history + '</td>' +
-    '</tr>';
-  }).join('');
+
+async function openSettingsModal() {
+  document.getElementById('settings-feedback').textContent = '';
+  document.getElementById('token-rotate-output').textContent = '';
+  document.getElementById('settings-overlay').classList.add('open');
+  try {
+    const r = await fetch(API + '/alerts/config', { credentials: 'same-origin' });
+    if (r.status === 401) {
+      document.getElementById('settings-overlay').classList.remove('open');
+      showAuthOverlay();
+      return;
+    }
+    const body = await r.json();
+    if (!body.ok || !body.config) return;
+    const c = body.config;
+    document.getElementById('cfg-desktop').checked = !!c.desktop_enabled;
+    const rules = c.rules || {};
+    document.getElementById('cfg-rule-new').checked = rules.new_device !== false;
+    document.getElementById('cfg-rule-port').checked = rules.dangerous_port !== false;
+    document.getElementById('cfg-rule-arp').checked = rules.arp_spoof !== false;
+    document.getElementById('cfg-rule-upload').checked = rules.high_upload !== false;
+
+    const setField = (id, badgeId, isSet, preview) => {
+      const inp = document.getElementById(id);
+      const badge = document.getElementById(badgeId);
+      inp.value = isSet ? '__KEEP__' : '';
+      badge.textContent = isSet ? ('Configured (' + preview + ')') : '';
+    };
+    setField('cfg-discord', 'cfg-discord-badge', c.discord_webhook_set, c.discord_webhook_preview);
+    setField('cfg-slack', 'cfg-slack-badge', c.slack_webhook_set, c.slack_webhook_preview);
+    setField('cfg-tg-token', 'cfg-tg-badge', c.telegram_bot_token_set, c.telegram_bot_token_preview);
+    setField('cfg-custom', 'cfg-custom-badge', c.custom_webhook_set, c.custom_webhook_preview);
+    document.getElementById('cfg-tg-chat').value = c.telegram_chat_id || '';
+  } catch (e) {
+    document.getElementById('settings-feedback').textContent = 'Failed to load settings.';
+  }
+}
+
+
+function closeSettingsModal(e) {
+  if (e.target.id === 'settings-overlay') document.getElementById('settings-overlay').classList.remove('open');
+}
+
+
+async function saveAlertSettings() {
+  const fb = document.getElementById('settings-feedback');
+  fb.style.color = 'var(--muted)';
+  fb.textContent = 'Saving...';
+  const payload = {
+    desktop_enabled: document.getElementById('cfg-desktop').checked,
+    discord_webhook: document.getElementById('cfg-discord').value.trim(),
+    slack_webhook: document.getElementById('cfg-slack').value.trim(),
+    telegram_bot_token: document.getElementById('cfg-tg-token').value.trim(),
+    telegram_chat_id: document.getElementById('cfg-tg-chat').value.trim(),
+    custom_webhook: document.getElementById('cfg-custom').value.trim(),
+    rules: {
+      new_device: document.getElementById('cfg-rule-new').checked,
+      dangerous_port: document.getElementById('cfg-rule-port').checked,
+      arp_spoof: document.getElementById('cfg-rule-arp').checked,
+      high_upload: document.getElementById('cfg-rule-upload').checked,
+    }
+  };
+  const res = await apiPostJson(API + '/alerts/config', payload);
+  if (res.auth_required) return;
+  if (res.ok) {
+    fb.style.color = 'var(--green)';
+    fb.textContent = 'Alert settings saved.';
+    await openSettingsModal();
+    document.getElementById('settings-feedback').style.color = 'var(--green)';
+    document.getElementById('settings-feedback').textContent = 'Alert settings saved.';
+  } else {
+    fb.style.color = 'var(--red)';
+    fb.textContent = res.error || 'Failed to save alert settings.';
+  }
+}
+
+
+async function sendTestAlert() {
+  const fb = document.getElementById('settings-feedback');
+  fb.style.color = 'var(--muted)';
+  fb.textContent = 'Sending test alert...';
+  const res = await apiPostJson(API + '/alerts/test');
+  if (res.auth_required) return;
+  if (res.ok) {
+    const summary = Object.entries(res.channels || {})
+      .map(([ch, r]) => ch + ': ' + (r.ok ? 'OK' : r.detail))
+      .join(' | ');
+    fb.style.color = 'var(--green)';
+    fb.textContent = summary || 'No alert channels enabled.';
+  } else {
+    fb.style.color = 'var(--red)';
+    fb.textContent = res.error || 'Test alert failed.';
+  }
+}
+
+
+async function rotateAccessToken() {
+  const out = document.getElementById('token-rotate-output');
+  const res = await apiPostJson(API + '/auth/rotate');
+  if (res.auth_required) return;
+  if (res.ok && res.token) {
+    out.textContent = 'New Access Token: ' + res.token;
+  } else {
+    out.style.color = 'var(--red)';
+    out.textContent = res.error || 'Token rotation failed.';
+  }
+}
+
+
+async function lockDashboard() {
+  await apiPostJson(API + '/auth/logout');
+  document.getElementById('settings-overlay').classList.remove('open');
+  showAuthOverlay('Session locked. Enter access token to unlock.');
 }
 
 
@@ -1776,6 +2184,7 @@ document.addEventListener('keydown', function(e) {
     document.getElementById('log-overlay').classList.remove('open');
     document.getElementById('db-overlay').classList.remove('open');
     document.getElementById('overlay').classList.remove('open');
+    document.getElementById('settings-overlay').classList.remove('open');
   }
 });
 
